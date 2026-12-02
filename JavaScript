@@ -16,7 +16,7 @@ image.onerror = () => {
     console.error("Cannot load portrait.jpg");
 };
 
-image.src = "./images/portrait.jpg"; 
+image.src = "portrait.jpg"; 
 
 let width;
 let height;

@@ -1,0 +1,401 @@
+
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+const sceneLabel = document.getElementById("sceneLabel");
+const nextButton = document.getElementById("nextButton");
+
+const image = new Image();
+image.src = "images/portrait.jpg";
+
+let width;
+let height;
+let particles = [];
+
+let portraitTargets = [];
+let phraseTargets = [];
+
+let currentScene = 0;
+
+const mouse = {
+    x: -1000,
+    y: -1000
+};
+
+const letters = "abcdefghijklmnopqrstuvwxyz0123456789";
+
+const scenes = [
+    {
+        name: "01 / PORTRAIT",
+        type: "portrait"
+    },
+    {
+        name: "02 / WORDS",
+        type: "text",
+        content: ["WORDS", "I NEVER SAID"]
+    },
+    {
+        name: "03 / THOUGHTS",
+        type: "text",
+        content: ["SOME THOUGHTS", "STAY WITH US."]
+    },
+    {
+        name: "04 / PORTRAIT",
+        type: "portrait"
+    }
+];
+
+// Canvas setup
+function resizeCanvas() {
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    width = window.innerWidth;
+    height = window.innerHeight;
+
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    if (image.complete && image.naturalWidth) {
+        initialize();
+    }
+}
+
+// Extract portrait points from image
+function createPortraitTargets() {
+
+    const offscreen = document.createElement("canvas");
+    const offCtx = offscreen.getContext("2d", {
+        willReadFrequently: true
+    });
+
+    offscreen.width = width;
+    offscreen.height = height;
+
+    const maxW = width * 0.78;
+    const maxH = height * 0.70;
+
+    const scale = Math.min(
+        maxW / image.width,
+        maxH / image.height
+    );
+
+    const imgW = image.width * scale;
+    const imgH = image.height * scale;
+
+    const offsetX = (width - imgW) / 2;
+    const offsetY = (height - imgH) / 2;
+
+    offCtx.drawImage(
+        image,
+        offsetX,
+        offsetY,
+        imgW,
+        imgH
+    );
+
+    const data = offCtx.getImageData(
+        0, 0, width, height
+    ).data;
+
+    const bgIndex = (
+        Math.floor(offsetY + 2) * width +
+        Math.floor(offsetX + 2)
+    ) * 4;
+
+    const bgR = data[bgIndex];
+    const bgG = data[bgIndex + 1];
+    const bgB = data[bgIndex + 2];
+
+    const step = Math.max(
+        5,
+        Math.ceil(Math.sqrt((width * height) / 10000))
+    );
+
+    const points = [];
+
+    for (let y = 0; y < height; y += step) {
+
+        for (let x = 0; x < width; x += step) {
+
+            const index = (y * width + x) * 4;
+
+            const r = data[index];
+            const g = data[index + 1];
+            const b = data[index + 2];
+            const a = data[index + 3];
+
+            if (a < 150) continue;
+
+            const distance = Math.sqrt(
+                (r - bgR) ** 2 +
+                (g - bgG) ** 2 +
+                (b - bgB) ** 2
+            );
+
+            // Remove the plain background
+            if (distance < 42) continue;
+
+            const brightness =
+                (r + g + b) / 3;
+
+            points.push({
+                x: x,
+                y: y,
+                alpha: 0.35 + (1 - brightness / 255) * 0.65
+            });
+        }
+    }
+
+    return points;
+}
+
+// Create text targets
+function createTextTargets(lines) {
+
+    const offscreen = document.createElement("canvas");
+    const offCtx = offscreen.getContext("2d", {
+        willReadFrequently: true
+    });
+
+    offscreen.width = width;
+    offscreen.height = height;
+
+    const fontSize = Math.min(
+        width * 0.105,
+        85
+    );
+
+    offCtx.fillStyle = "white";
+    offCtx.textAlign = "center";
+    offCtx.textBaseline = "middle";
+
+    offCtx.font = `700 ${fontSize}px Arial`;
+
+    const lineHeight = fontSize * 1.25;
+
+    const startY = height / 2 -
+        ((lines.length - 1) * lineHeight) / 2;
+
+    lines.forEach((line, index) => {
+
+        offCtx.fillText(
+            line,
+            width / 2,
+            startY + index * lineHeight
+        );
+
+    });
+
+    const data = offCtx.getImageData(
+        0, 0, width, height
+    ).data;
+
+    const points = [];
+
+    const step = Math.max(
+        3,
+        Math.floor(fontSize / 14)
+    );
+
+    for (let y = 0; y < height; y += step) {
+
+        for (let x = 0; x < width; x += step) {
+
+            const index = (y * width + x) * 4;
+
+            if (data[index + 3] > 100) {
+
+                points.push({
+                    x: x,
+                    y: y,
+                    alpha: 1
+                });
+
+            }
+        }
+    }
+
+    return points;
+}
+
+// Initialize particles
+function initialize() {
+
+    portraitTargets = createPortraitTargets();
+
+    phraseTargets = [
+        createTextTargets(["WORDS", "I NEVER SAID"]),
+        createTextTargets(["SOME THOUGHTS", "STAY WITH US."])
+    ];
+
+    particles = portraitTargets.map(point => {
+
+        return {
+
+            x: Math.random() * width,
+            y: Math.random() * height,
+
+            tx: point.x,
+            ty: point.y,
+
+            alpha: 0,
+            targetAlpha: point.alpha,
+
+            size: 4 + Math.random() * 1.5,
+
+            char: letters[
+                Math.floor(Math.random() * letters.length)
+            ]
+
+        };
+
+    });
+
+    currentScene = 0;
+    updateScene();
+}
+
+// Change particle destinations
+function updateScene() {
+
+    const scene = scenes[currentScene];
+
+    sceneLabel.textContent = scene.name;
+
+    let targets;
+
+    if (scene.type === "portrait") {
+
+        targets = portraitTargets;
+
+    } else {
+
+        targets = phraseTargets[
+            currentScene - 1
+        ];
+
+    }
+
+    if (!targets || targets.length === 0) return;
+
+    particles.forEach((particle, index) => {
+
+        const target = targets[
+            index % targets.length
+        ];
+
+        particle.tx = target.x;
+        particle.ty = target.y;
+
+        particle.targetAlpha = target.alpha;
+
+    });
+
+}
+
+// Next scene
+function nextScene() {
+
+    currentScene++;
+
+    if (currentScene >= scenes.length) {
+        currentScene = 0;
+    }
+
+    updateScene();
+
+}
+
+nextButton.addEventListener("click", nextScene);
+
+// Mouse interaction
+canvas.addEventListener("pointermove", event => {
+
+    mouse.x = event.clientX;
+    mouse.y = event.clientY;
+
+});
+
+canvas.addEventListener("pointerleave", () => {
+
+    mouse.x = -1000;
+    mouse.y = -1000;
+
+});
+
+// Animation
+function animate() {
+
+    ctx.clearRect(0, 0, width, height);
+
+    particles.forEach(particle => {
+
+        // Smooth movement
+        particle.x += (particle.tx - particle.x) * 0.055;
+        particle.y += (particle.ty - particle.y) * 0.055;
+
+        particle.alpha += (
+            particle.targetAlpha - particle.alpha
+        ) * 0.045;
+
+        // Mouse interaction
+        const dx = particle.x - mouse.x;
+        const dy = particle.y - mouse.y;
+
+        const distance = Math.sqrt(dx * dx + dy * dy);
+
+        if (distance < 90 && distance > 0) {
+
+            const force = (90 - distance) / 90;
+
+            particle.x += (dx / distance) * force * 2.5;
+            particle.y += (dy / distance) * force * 2.5;
+
+        }
+
+        // Draw letters
+        ctx.fillStyle = `rgba(255,255,255,${particle.alpha})`;
+
+        ctx.font = `${particle.size}px monospace`;
+
+        ctx.fillText(
+            particle.char,
+            particle.x,
+            particle.y
+        );
+
+    });
+
+    requestAnimationFrame(animate);
+
+}
+
+// Start
+image.onload = () => {
+
+    resizeCanvas();
+    animate();
+
+};
+
+image.onerror = () => {
+
+    console.error(
+        "Image not found! Check images/portrait.jpg"
+    );
+
+};
+
+window.addEventListener("resize", resizeCanvas);
+
+// Automatically change scenes every 9 seconds
+setInterval(() => {
+
+    if (particles.length > 0) {
+        nextScene();
+    }
+
+}, 9000);

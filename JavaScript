@@ -382,30 +382,3 @@ function animate() {
     requestAnimationFrame(animate);
 
 }
-
-// Start
-image.onload = () => {
-
-    resizeCanvas();
-    animate();
-
-};
-
-image.onerror = () => {
-
-    console.error(
-        "Image not found! Check images/portrait.jpg"
-    );
-
-};
-
-window.addEventListener("resize", resizeCanvas);
-
-// Automatically change scenes every 9 seconds
-setInterval(() => {
-
-    if (particles.length > 0) {
-        nextScene();
-    }
-
-}, 9000);

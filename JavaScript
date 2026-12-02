@@ -6,7 +6,17 @@ const sceneLabel = document.getElementById("sceneLabel");
 const nextButton = document.getElementById("nextButton");
 
 const image = new Image();
-image.src = "images/portrait.jpg";
+
+image.onload = () => {
+    resizeCanvas();
+    animate();
+};
+
+image.onerror = () => {
+    console.error("Cannot load portrait.jpg");
+};
+
+image.src = "./images/portrait.jpg"; 
 
 let width;
 let height;
